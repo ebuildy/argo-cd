@@ -2,6 +2,7 @@
 @import 'node_modules/foundation-sites/scss/util/util';
 @import 'node_modules/argo-ui/src/styles/theme';
 @import '../../../shared/config.scss';
+@import '../graph-options-panel.scss';
 
 $header: 120px;
 $status-panel-toggle-height: 22px;
@@ -266,80 +267,7 @@ $status-panel-toggle-height: 22px;
     }
 
     .graph-options-panel {
-        margin-left: 10px;
-        z-index: 1;
-        padding: 5px;
-        display: inline-block;
-        box-shadow: 1px 1px 3px $argo-color-gray-5;
-        position: absolute;
-
-        @include themify($themes) {
-            background: themed('background-2');
-        }
-
-
-        a {
-            padding: 5px;
-            margin: 2px;
-            color: $argo-color-gray-6;
-            border: 1px solid transparent;
-            border-radius: 5px;
-
-            &.group-nodes-button {
-                cursor: pointer;
-                position: relative;
-                display: inline-block;
-                vertical-align: middle;
-                font-weight: 500;
-                line-height: 1.4;
-                text-align: center;
-                user-select: none;
-                transition: background-color 0.2s, border 0.2s, color 0.2s;
-                text-transform: uppercase;
-                &:hover {
-                    background-color: #d1d5d9;
-                }
-                &:active {
-                    transition: background-color 0.2s, border 0.2s, color 0.2s;
-                    border: 1px $argo-color-teal-5 solid;
-                }
-            }
-
-            &.group-nodes-button-on {
-                color: $argo-color-gray-1;
-                background-color: $argo-color-gray-6;
-                border: 3px solid $argo-color-teal-4;
-                font-size: 14px;
-                outline-style: solid;
-                &:hover {
-                    background-color: $argo-color-gray-5;
-                }
-
-            }
-        }
-
-        .separator {
-            @include themify($themes) {
-                border-right: 1px solid themed('border');
-            }
-            padding-top: 6px;
-            padding-bottom: 6px;
-        }
-
-        .zoom-value {
-            user-select: none;
-            margin-top: 5px;
-            margin-right: 6px;
-            margin-left: 4px;
-            font-size: 14px;
-            text-align-last: right;
-            float: right;
-            width: 40px;
-            border: 1px $argo-color-gray-5 solid;
-            background-color: $argo-color-gray-3;
-            padding: 2px;
-            color: $argo-color-gray-7;
-        }
+        @include graph-options-panel;
     }
 
 

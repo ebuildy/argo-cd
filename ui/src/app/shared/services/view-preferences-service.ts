@@ -61,9 +61,10 @@ export interface HealthStatusBarPreferences {
     showHealthStatusBar: boolean;
 }
 
-export type AppsListViewType = 'tiles' | 'list' | 'summary';
+export type AppsListViewType = 'tiles' | 'list' | 'summary' | 'hierarchy';
 
 export enum AppsListViewKey {
+    Hierarchy = 'hierarchy',
     List = 'list',
     Summary = 'summary',
     Tiles = 'tiles'

@@ -1,0 +1,71 @@
+@import '../graph-options-panel.scss';
+
+.applications-hierarchy {
+    position: relative;
+    margin-top: 1em;
+
+    .graph-options-panel {
+        @include graph-options-panel;
+        margin-left: 0;
+    }
+
+    // Leaves the room of the sort and page size menus, so that the status bar doesn't move when switching views.
+    &__header {
+        padding-top: 32px;
+        margin-bottom: 0.5em;
+    }
+
+    &__scroll {
+        overflow: auto;
+        // Fills the window below the top bars, so that both scroll bars stay in view.
+        height: calc(100vh - 230px);
+        min-height: 300px;
+        padding-top: 60px;
+    }
+
+    &__tooltip-anchor {
+        position: absolute;
+        // As the nodes.
+        margin: 10px;
+        pointer-events: none;
+    }
+
+    &__details {
+        display: grid;
+        grid-template-columns: max-content 1fr;
+        gap: 4px 12px;
+        margin: 4px;
+        text-align: left;
+        overflow-wrap: anywhere;
+
+        dt {
+            font-weight: 500;
+            opacity: 0.7;
+        }
+
+        dt,
+        dd {
+            margin: 0;
+        }
+    }
+
+    &__node--placeholder {
+        cursor: default;
+    }
+
+    // Shown only because it leads to an application that matches the filters.
+    &__node--context {
+        opacity: 0.5;
+    }
+
+    .application-resource-tree__node-title a {
+        color: inherit;
+    }
+
+    button.application-resource-tree__node--expansion {
+        border: none;
+        color: inherit;
+        cursor: pointer;
+        line-height: 1;
+    }
+}
