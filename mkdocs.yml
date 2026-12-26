@@ -229,6 +229,7 @@ nav:
   - user-guide/skip_reconcile.md
   - Generating Applications with ApplicationSet: user-guide/application-set.md
   - Managing ApplicationSets in the Web UI: user-guide/application-set-ui.md
+  - user-guide/applications-hierarchy-view.md
   - user-guide/ci_automation.md
   - user-guide/app_deletion.md
   - user-guide/source-hydrator.md
