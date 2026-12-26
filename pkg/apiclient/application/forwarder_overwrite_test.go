@@ -132,6 +132,38 @@ func TestProcessApplicationListField_OperationStateOperationSyncMissing(t *testi
 	require.False(t, ok)
 }
 
+func TestProcessApplicationListField_OwnerReferences(t *testing.T) {
+	t.Parallel()
+	list := v1alpha1.ApplicationList{
+		Items: []v1alpha1.Application{
+			{Name: "generated", OwnerReferences: []metav1.OwnerReference{{Kind: "ApplicationSet", Name: "storefront"}}},
+			{Name: "standalone"},
+		},
+	}
+
+	res, err := processApplicationListField(&list, map[string]any{"items.metadata.ownerReferences": true}, false)
+	require.NoError(t, err)
+
+	owners, ok, err := unstructured.NestedSlice(processedItem(t, res, 0), "metadata", "ownerReferences")
+	require.NoError(t, err)
+	require.True(t, ok)
+	require.Len(t, owners, 1)
+	owner, ok := owners[0].(map[string]any)
+	require.True(t, ok)
+	assert.Equal(t, "ApplicationSet", owner["kind"])
+	assert.Equal(t, "storefront", owner["name"])
+
+	owners, _, err = unstructured.NestedSlice(processedItem(t, res, 1), "metadata", "ownerReferences")
+	require.NoError(t, err)
+	assert.Empty(t, owners)
+
+	res, err = processApplicationListField(&list, map[string]any{"items.metadata.name": true}, false)
+	require.NoError(t, err)
+	_, ok, err = unstructured.NestedFieldNoCopy(processedItem(t, res, 0), "metadata", "ownerReferences")
+	require.NoError(t, err)
+	assert.False(t, ok)
+}
+
 func TestStreamApplicationListJSON_WithFieldFilter(t *testing.T) {
 	list := &v1alpha1.ApplicationList{
 		ResourceVersion: "100",

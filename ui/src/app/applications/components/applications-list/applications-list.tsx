@@ -22,6 +22,8 @@ import {ApplicationTiles} from './applications-tiles';
 import {ApplicationsRefreshPanel} from '../applications-refresh-panel/applications-refresh-panel';
 import {FlexTopBar} from '../../../shared/components';
 import {ViewTypeSwitcher} from './view-type-switcher';
+import {ApplicationsHierarchyTree} from './applications-hierarchy-tree';
+import {AppsHierarchy, useApplicationsHierarchy} from './use-applications-hierarchy';
 import {useSidebarTarget} from '../../../sidebar/sidebar';
 import {useLocationSearch, useSearchParams, useObservableQuery} from '../../../shared/hooks/query';
 import {useViewPreferences} from '../../../shared/hooks/use-view-preferences';
@@ -148,10 +150,19 @@ const ViewPref = ({children}: {children: (pref: AppsListPreferences & {page: num
     return <>{children(pref, searchInput)}</>;
 };
 
-// Render-prop wrapper so the list body, which still sits inside render callbacks, can use the hook.
-const AppsListData = ({children, ...query}: AppsListSourceQuery & {children: (list: AppsListSourceResult) => React.ReactNode}) => (
-    <React.Fragment>{children(useApplicationsList(query))}</React.Fragment>
-);
+interface AppsListDataProps extends AppsListSourceQuery {
+    children: (list: AppsListSourceResult & {hierarchy?: AppsHierarchy}) => React.ReactNode;
+}
+
+// Render-prop wrappers so the list body, which still sits inside render callbacks, can use the hooks.
+const FlatListData = ({children, ...query}: AppsListDataProps) => <React.Fragment>{children(useApplicationsList(query))}</React.Fragment>;
+
+const HierarchyListData = ({children, ...query}: AppsListDataProps) => {
+    const settings = React.useContext(AuthSettingsCtx);
+    return <React.Fragment>{children(useApplicationsHierarchy({...query, settings: settings || undefined}))}</React.Fragment>;
+};
+
+const AppsListData = (props: AppsListDataProps) => (props.pref.view === 'hierarchy' ? <HierarchyListData {...props} /> : <FlatListData {...props} />);
 
 function tryJsonParse(input: string) {
     try {
@@ -270,7 +281,7 @@ export const ApplicationsList = (props: RouteComponentProps<any>) => {
     const [createApi, setCreateApi] = React.useState(null);
     useRefreshClusterList();
     const [isAppCreatePending, setAppCreatePending] = React.useState(false);
-    const {List, Summary, Tiles} = AppsListViewKey;
+    const {Hierarchy, List, Summary, Tiles} = AppsListViewKey;
     const authSettings = React.useContext(AuthSettingsCtx);
 
     function onAppFilterPrefChanged(ctx: ContextApis, newPref: AppsListPreferences) {
@@ -305,6 +316,8 @@ export const ApplicationsList = (props: RouteComponentProps<any>) => {
                 return 'Applications Tiles';
             case Summary:
                 return 'Applications Summary';
+            case Hierarchy:
+                return 'Applications Hierarchy';
         }
         return '';
     }
@@ -358,7 +371,24 @@ export const ApplicationsList = (props: RouteComponentProps<any>) => {
                                                 }
                                             };
 
-                                            const {rows: filteredApps, facets, stats} = list;
+                                            const {rows: filteredApps, facets, stats, hierarchy} = list;
+                                            const noMatches = () => (
+                                                <EmptyState icon='fa fa-search'>
+                                                    <h4>No matching applications found</h4>
+                                                    <h5>
+                                                        Change filter criteria or&nbsp;
+                                                        <a
+                                                            onClick={() => {
+                                                                // On a copy: pref is memoized and shared with this render's children.
+                                                                const cleared = {...pref};
+                                                                AppsListPreferences.clearFilters(cleared);
+                                                                onAppFilterPrefChanged(ctx, cleared);
+                                                            }}>
+                                                            clear filters
+                                                        </a>
+                                                    </h5>
+                                                </EmptyState>
+                                            );
 
                                             return (
                                                 <React.Fragment>
@@ -374,7 +404,7 @@ export const ApplicationsList = (props: RouteComponentProps<any>) => {
                                                                     healthBarPrefs={healthBarPrefs}
                                                                 />
                                                             ),
-                                                            options: <ViewTypeSwitcher pref={pref} ctx={ctx} />,
+                                                            options: <ViewTypeSwitcher pref={pref} ctx={ctx} showHierarchy={true} />,
                                                             actionMenu: {
                                                                 items: [
                                                                     {
@@ -421,71 +451,63 @@ export const ApplicationsList = (props: RouteComponentProps<any>) => {
                                                                     sidebarTarget?.current
                                                                 )}
 
-                                                                {(pref.view === 'summary' && <ApplicationsSummary stats={stats} />) || (
-                                                                    <AppsListPaginate
-                                                                        list={list}
-                                                                        header={stats.total > 1 && <AppsStatusBar stats={stats} />}
-                                                                        showHeader={healthBarPrefs.showHealthStatusBar}
-                                                                        preferencesKey='applications-list'
-                                                                        page={pref.page}
-                                                                        emptyState={() => (
-                                                                            <EmptyState icon='fa fa-search'>
-                                                                                <h4>No matching applications found</h4>
-                                                                                <h5>
-                                                                                    Change filter criteria or&nbsp;
-                                                                                    <a
-                                                                                        onClick={() => {
-                                                                                            // On a copy: pref is memoized and shared with this render's children.
-                                                                                            const cleared = {...pref};
-                                                                                            AppsListPreferences.clearFilters(cleared);
-                                                                                            onAppFilterPrefChanged(ctx, cleared);
-                                                                                        }}>
-                                                                                        clear filters
-                                                                                    </a>
-                                                                                </h5>
-                                                                            </EmptyState>
-                                                                        )}
-                                                                        sortOptions={APPLICATION_SORT_OPTIONS}
-                                                                        onPageChange={page => ctx.navigation.goto('.', {page})}>
-                                                                        {(data, useVirtualScrolling) =>
-                                                                            (pref.view === 'tiles' && (
-                                                                                <ApplicationTiles
-                                                                                    applications={data}
-                                                                                    syncApplication={(appName, appNamespace) =>
-                                                                                        ctx.navigation.goto(
-                                                                                            '.',
-                                                                                            {syncApp: appName, syncAppNamespace: appNamespace},
-                                                                                            {replace: true}
-                                                                                        )
-                                                                                    }
-                                                                                    refreshApplication={list.markRefreshing}
-                                                                                    deleteApplication={(appName, appNamespace) =>
-                                                                                        AppUtils.deleteApplication(appName, appNamespace, ctx)
-                                                                                    }
-                                                                                    useVirtualScrolling={useVirtualScrolling}
-                                                                                    statusBarVisible={healthBarPrefs.showHealthStatusBar}
-                                                                                />
-                                                                            )) || (
-                                                                                <ApplicationsTable
-                                                                                    applications={data}
-                                                                                    syncApplication={(appName, appNamespace) =>
-                                                                                        ctx.navigation.goto(
-                                                                                            '.',
-                                                                                            {syncApp: appName, syncAppNamespace: appNamespace},
-                                                                                            {replace: true}
-                                                                                        )
-                                                                                    }
-                                                                                    refreshApplication={list.markRefreshing}
-                                                                                    deleteApplication={(appName, appNamespace) =>
-                                                                                        AppUtils.deleteApplication(appName, appNamespace, ctx)
-                                                                                    }
-                                                                                    useVirtualScrolling={useVirtualScrolling}
-                                                                                    statusBarVisible={healthBarPrefs.showHealthStatusBar}
-                                                                                />
-                                                                            )
-                                                                        }
-                                                                    </AppsListPaginate>
-                                                                )}
+                                                                {(pref.view === 'summary' && <ApplicationsSummary stats={stats} />) ||
+                                                                    (hierarchy && (
+                                                                        <>
+                                                                            <div className='applications-hierarchy__header'>
+                                                                                {healthBarPrefs.showHealthStatusBar && stats.total > 1 && <AppsStatusBar stats={stats} />}
+                                                                            </div>
+                                                                            {hierarchy.matches?.size === 0 ? noMatches() : <ApplicationsHierarchyTree hierarchy={hierarchy} />}
+                                                                        </>
+                                                                    )) || (
+                                                                        <AppsListPaginate
+                                                                            list={list}
+                                                                            header={stats.total > 1 && <AppsStatusBar stats={stats} />}
+                                                                            showHeader={healthBarPrefs.showHealthStatusBar}
+                                                                            preferencesKey='applications-list'
+                                                                            page={pref.page}
+                                                                            emptyState={noMatches}
+                                                                            sortOptions={APPLICATION_SORT_OPTIONS}
+                                                                            onPageChange={page => ctx.navigation.goto('.', {page})}>
+                                                                            {(data, useVirtualScrolling) =>
+                                                                                (pref.view === 'tiles' && (
+                                                                                    <ApplicationTiles
+                                                                                        applications={data}
+                                                                                        syncApplication={(appName, appNamespace) =>
+                                                                                            ctx.navigation.goto(
+                                                                                                '.',
+                                                                                                {syncApp: appName, syncAppNamespace: appNamespace},
+                                                                                                {replace: true}
+                                                                                            )
+                                                                                        }
+                                                                                        refreshApplication={list.markRefreshing}
+                                                                                        deleteApplication={(appName, appNamespace) =>
+                                                                                            AppUtils.deleteApplication(appName, appNamespace, ctx)
+                                                                                        }
+                                                                                        useVirtualScrolling={useVirtualScrolling}
+                                                                                        statusBarVisible={healthBarPrefs.showHealthStatusBar}
+                                                                                    />
+                                                                                )) || (
+                                                                                    <ApplicationsTable
+                                                                                        applications={data}
+                                                                                        syncApplication={(appName, appNamespace) =>
+                                                                                            ctx.navigation.goto(
+                                                                                                '.',
+                                                                                                {syncApp: appName, syncAppNamespace: appNamespace},
+                                                                                                {replace: true}
+                                                                                            )
+                                                                                        }
+                                                                                        refreshApplication={list.markRefreshing}
+                                                                                        deleteApplication={(appName, appNamespace) =>
+                                                                                            AppUtils.deleteApplication(appName, appNamespace, ctx)
+                                                                                        }
+                                                                                        useVirtualScrolling={useVirtualScrolling}
+                                                                                        statusBarVisible={healthBarPrefs.showHealthStatusBar}
+                                                                                    />
+                                                                                )
+                                                                            }
+                                                                        </AppsListPaginate>
+                                                                    )}
                                                             </>
                                                         )}
                                                         <ApplicationsSyncPanel

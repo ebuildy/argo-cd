@@ -112,6 +112,9 @@ function filterApplicationSets(
 }
 
 // Render-prop wrapper so the list body, which still sits inside render callbacks, can use the hook.
+// The saved view is shared with the applications page, whose hierarchy view doesn't exist here.
+const getView = (pref: AppsListPreferences) => (pref.view === 'hierarchy' ? AppsListViewKey.Tiles : pref.view);
+
 const AppSetsListData = ({children}: {children: (list: ApplicationSetsListResult) => React.ReactNode}) => <React.Fragment>{children(useApplicationSetsList())}</React.Fragment>;
 
 const ApplicationSetsSearchBar = (props: {content: string; searchRegex: boolean; ctx: ContextApis; appSets: models.ApplicationSet[]}) => {
@@ -503,7 +506,11 @@ export const ApplicationSetsList = (props: RouteComponentProps<any>) => {
                 {ctx => (
                     <ViewPref>
                         {pref => (
-                            <Page key={pref.view} title={getPageTitle(pref.view)} useTitleOnly={true} toolbar={{breadcrumbs: [{title: 'ApplicationSets', path: props.match.url}]}}>
+                            <Page
+                                key={getView(pref)}
+                                title={getPageTitle(getView(pref))}
+                                useTitleOnly={true}
+                                toolbar={{breadcrumbs: [{title: 'ApplicationSets', path: props.match.url}]}}>
                                 <AppSetsListData>
                                     {list => {
                                         if (list.loading) {
@@ -536,7 +543,7 @@ export const ApplicationSetsList = (props: RouteComponentProps<any>) => {
                                                 <FlexTopBar
                                                     toolbar={{
                                                         tools: <ApplicationSetsToolbar appSets={appSets} pref={pref} ctx={ctx} healthBarPrefs={healthBarPrefs} />,
-                                                        options: <ViewTypeSwitcher pref={pref} ctx={ctx} />,
+                                                        options: <ViewTypeSwitcher pref={{...pref, view: getView(pref)}} ctx={ctx} />,
                                                         actionMenu: {
                                                             items: []
                                                         }
@@ -564,7 +571,7 @@ export const ApplicationSetsList = (props: RouteComponentProps<any>) => {
                                                                 sidebarTarget?.current
                                                             )}
 
-                                                            {pref.view === Summary ? (
+                                                            {getView(pref) === Summary ? (
                                                                 <ApplicationSetsSummary appSets={filteredApps} />
                                                             ) : (
                                                                 <Paginate
@@ -600,7 +607,7 @@ export const ApplicationSetsList = (props: RouteComponentProps<any>) => {
                                                                     data={filteredApps}
                                                                     onPageChange={page => ctx.navigation.goto('.', {page})}>
                                                                     {(data, useVirtualScrolling) =>
-                                                                        (pref.view === Tiles && (
+                                                                        (getView(pref) === Tiles && (
                                                                             <ApplicationSetTiles
                                                                                 appSets={data}
                                                                                 useVirtualScrolling={useVirtualScrolling}

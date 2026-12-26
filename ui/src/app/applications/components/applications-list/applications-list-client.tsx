@@ -24,6 +24,7 @@ const APP_FIELDS = [
     'metadata.namespace',
     'metadata.annotations',
     'metadata.labels',
+    'metadata.ownerReferences',
     'metadata.creationTimestamp',
     'metadata.deletionTimestamp',
     'spec.destination',
@@ -61,7 +62,7 @@ export const listViewQuery = (projects: string[], appNamespace: string, names?: 
         }
     });
 
-function filterApplications(applications: models.Application[], pref: AppsListPreferences, search: string, searchRegex: boolean, hydratorEnabled: boolean) {
+export function filterApplications(applications: models.Application[], pref: AppsListPreferences, search: string, searchRegex: boolean, hydratorEnabled: boolean) {
     const processedApps = applications.map(app => ({...app, isAppOfAppsPattern: app.status.summary?.isAppOfApps === true}));
     const filterResults: FilteredApp[] = getAppFilterResults(processedApps, pref, hydratorEnabled);
     const matchesSearch = createMatcher(search, searchRegex);
@@ -71,28 +72,23 @@ function filterApplications(applications: models.Application[], pref: AppsListPr
     };
 }
 
-export function useApplicationsList({pref, appNamespace, hydratorEnabled}: AppsListSourceQuery): AppsListSourceResult {
+/** Loads the applications the server returns for these parameters and keeps them current. */
+export function useWatchedApplications(projects: string[], appNamespace: string, names?: string[], selector = '') {
     const queryClient = useQueryClient();
-    // The favorites list is only part of the query while the favorites filter is on, so starring an
-    // application with the filter off must not restart the list and watch.
-    const names = pref.showFavorites ? pref.favoritesAppList || [] : undefined;
-    // The server narrows the list by the label filters it can evaluate; filterApplications still applies all of them.
-    const selector = toServerLabelSelector(pref.labelsFilter || []);
     // Preferences arrive as fresh objects on every emission, so pin the query to its key's content.
-    const keyHash = hashKey([pref.projectsFilter, appNamespace, names, selector]);
-    const options = React.useMemo(() => listViewQuery(pref.projectsFilter, appNamespace, names, selector), [keyHash]); // eslint-disable-line react-hooks/exhaustive-deps
+    const keyHash = hashKey([projects, appNamespace, names, selector]);
+    const options = React.useMemo(() => listViewQuery(projects, appNamespace, names, selector), [keyHash]); // eslint-disable-line react-hooks/exhaustive-deps
     const {queryKey} = options;
     const watch = React.useCallback(
         (resourceVersion: string) =>
             services.applications
-                .watch('application', {projects: pref.projectsFilter, appNamespace, resourceVersion}, {fields: APP_WATCH_FIELDS, names, selector})
+                .watch('application', {projects, appNamespace, resourceVersion}, {fields: APP_WATCH_FIELDS, names, selector})
                 // The list is scoped to appNamespace, but the server only applies it to a watch for a single
                 // application, so drop other namespaces' events rather than adding them to the list.
                 .pipe(filter(change => !appNamespace || change.application.metadata.namespace === appNamespace)),
         [keyHash] // eslint-disable-line react-hooks/exhaustive-deps
     );
     const query = useWatchedList(options, watch);
-    const {refetch} = query;
 
     const markRefreshing = React.useCallback(
         (appName: string, appNs: string) => {
@@ -116,6 +112,18 @@ export function useApplicationsList({pref, appNamespace, hydratorEnabled}: AppsL
         },
         [queryClient, queryKey]
     );
+
+    return {query, markRefreshing};
+}
+
+export function useApplicationsList({pref, appNamespace, hydratorEnabled}: AppsListSourceQuery): AppsListSourceResult {
+    // The favorites list is only part of the query while the favorites filter is on, so starring an
+    // application with the filter off must not restart the list and watch.
+    const names = pref.showFavorites ? pref.favoritesAppList || [] : undefined;
+    // The server narrows the list by the label filters it can evaluate; filterApplications still applies all of them.
+    const selector = toServerLabelSelector(pref.labelsFilter || []);
+    const {query, markRefreshing} = useWatchedApplications(pref.projectsFilter, appNamespace, names, selector);
+    const {refetch} = query;
 
     const applications = query.data?.items;
     const derived = React.useMemo(() => {

@@ -62,6 +62,15 @@ var appFields = map[string]appField{
 		get:  func(app *v1alpha1.Application) any { return app.Labels },
 		copy: func(dst, src *v1alpha1.Application) { dst.Labels = src.Labels },
 	},
+	"metadata.ownerReferences": {
+		get: func(app *v1alpha1.Application) any {
+			if len(app.OwnerReferences) > 0 {
+				return app.OwnerReferences
+			}
+			return nil
+		},
+		copy: func(dst, src *v1alpha1.Application) { dst.OwnerReferences = src.OwnerReferences },
+	},
 	"metadata.creationTimestamp": {
 		get:  func(app *v1alpha1.Application) any { return app.CreationTimestamp },
 		copy: func(dst, src *v1alpha1.Application) { dst.CreationTimestamp = src.CreationTimestamp },

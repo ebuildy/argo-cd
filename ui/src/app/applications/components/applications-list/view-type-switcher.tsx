@@ -6,10 +6,11 @@ import {AppsListPreferences, AppsListViewKey, services} from '../../../shared/se
 interface ViewTypeSwitcherProps {
     pref: AppsListPreferences & {page: number; search: string};
     ctx: ContextApis;
+    showHierarchy?: boolean;
 }
 
-export const ViewTypeSwitcher: React.FC<ViewTypeSwitcherProps> = ({pref, ctx}) => {
-    const {List, Summary, Tiles} = AppsListViewKey;
+export const ViewTypeSwitcher: React.FC<ViewTypeSwitcherProps> = ({pref, ctx, showHierarchy}) => {
+    const {Hierarchy, List, Summary, Tiles} = AppsListViewKey;
 
     return (
         <div className='applications-list__view-type'>
@@ -29,6 +30,16 @@ export const ViewTypeSwitcher: React.FC<ViewTypeSwitcherProps> = ({pref, ctx}) =
                     services.viewPreferences.updatePreferences({appList: {...pref, view: List}});
                 }}
             />
+            {showHierarchy && (
+                <i
+                    className={classNames('fa fa-sitemap', {selected: pref.view === Hierarchy}, 'menu_icon')}
+                    title='Hierarchy'
+                    onClick={() => {
+                        ctx.navigation.goto('.', {view: Hierarchy});
+                        services.viewPreferences.updatePreferences({appList: {...pref, view: Hierarchy}});
+                    }}
+                />
+            )}
             <i
                 className={classNames('fa fa-chart-pie', {selected: pref.view === Summary}, 'menu_icon')}
                 title='Summary'
