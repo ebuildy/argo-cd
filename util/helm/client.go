@@ -24,7 +24,7 @@ import (
 	"github.com/argoproj/pkg/v2/sync"
 	godigest "github.com/opencontainers/go-digest"
 	log "github.com/sirupsen/logrus"
-	"gopkg.in/yaml.v2"
+	"gopkg.in/yaml.v3"
 	"oras.land/oras-go/v2/registry/remote"
 	"oras.land/oras-go/v2/registry/remote/auth"
 	"oras.land/oras-go/v2/registry/remote/credentials"
