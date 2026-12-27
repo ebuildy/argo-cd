@@ -12,18 +12,16 @@ import (
 	"strings"
 	"testing"
 
-	//nolint:staticcheck
-	"github.com/golang/protobuf/proto"
-	"github.com/grpc-ecosystem/grpc-gateway/runtime"
+	"github.com/grpc-ecosystem/grpc-gateway/v2/runtime"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 	"google.golang.org/grpc/metadata"
+	"google.golang.org/protobuf/proto"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
 
-	argohttp "github.com/argoproj/pkg/v2/grpc/http"
-
 	"github.com/argoproj/argo-cd/v3/pkg/apis/application/v1alpha1"
+	"github.com/argoproj/argo-cd/v3/util/grpc/gateway"
 )
 
 func TestProcessApplicationListField_SyncOperation(t *testing.T) {
@@ -533,7 +531,7 @@ func TestStreamApplicationListJSON_MatchesFieldFilter_Exclude(t *testing.T) {
 }
 
 // TestForwarder_HeadersMatchForwardResponseMessage compares the HTTP headers produced by
-// our streaming forwarder against runtime.ForwardResponseMessage (via UnaryForwarderWithFieldProcessor)
+// our streaming forwarder against gateway.ForwardResponseMessage (via UnaryForwarderWithFieldProcessor)
 // to verify that gRPC metadata, trailers, Content-Type, and forward-response options are handled identically.
 func TestForwarder_HeadersMatchForwardResponseMessage(t *testing.T) {
 	list := &v1alpha1.ApplicationList{
@@ -554,7 +552,7 @@ func TestForwarder_HeadersMatchForwardResponseMessage(t *testing.T) {
 		},
 	}
 	ctx := runtime.NewServerMetadataContext(context.Background(), grpcMD)
-	mux := runtime.NewServeMux()
+	mux := gateway.NewServeMux()
 
 	// Track whether forward-response opts are called
 	optCalled := false
@@ -565,17 +563,17 @@ func TestForwarder_HeadersMatchForwardResponseMessage(t *testing.T) {
 	}
 
 	// --- Old path: UnaryForwarderWithFieldProcessor via ForwardResponseMessage ---
-	oldForwarder := argohttp.UnaryForwarderWithFieldProcessor(processApplicationListField)
+	oldForwarder := gateway.UnaryForwarderWithFieldProcessor(processApplicationListField)
 	oldRec := httptest.NewRecorder()
 	oldReq := httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/api/v1/applications?fields=items.metadata.name", http.NoBody)
-	oldForwarder(ctx, mux, nil, oldRec, oldReq, list, testOpt)
+	oldForwarder(ctx, mux, nil, oldRec, oldReq, gateway.WrapMessage(list), testOpt)
 	require.True(t, optCalled, "old path should call forward-response option")
 
 	// --- New path: streaming forwarder ---
 	optCalled = false
 	newRec := httptest.NewRecorder()
 	newReq := httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/api/v1/applications?fields=items.metadata.name", http.NoBody)
-	forward_ApplicationService_List_0(ctx, mux, nil, newRec, newReq, list, testOpt)
+	forward_ApplicationService_List_0(ctx, mux, nil, newRec, newReq, gateway.WrapMessage(list), testOpt)
 	require.True(t, optCalled, "new path should call forward-response option")
 
 	// Compare headers
@@ -633,7 +631,7 @@ func TestForwarder_StreamErrorPanicsWithErrAbortHandler(t *testing.T) {
 	}
 
 	ctx := runtime.NewServerMetadataContext(context.Background(), runtime.ServerMetadata{})
-	mux := runtime.NewServeMux()
+	mux := gateway.NewServeMux()
 
 	// Use an httptest.Server so the panic(http.ErrAbortHandler) is handled
 	// the same way a real net/http server handles it: the connection is aborted.
@@ -641,7 +639,7 @@ func TestForwarder_StreamErrorPanicsWithErrAbortHandler(t *testing.T) {
 		// Wrap the ResponseWriter so writes fail mid-stream after headers are sent.
 		failing := &failAfterNWriter{w: w, limit: 1}
 		fw := &failingResponseWriter{ResponseWriter: w, Writer: failing}
-		forward_ApplicationService_List_0(ctx, mux, nil, fw, r, list)
+		forward_ApplicationService_List_0(ctx, mux, nil, fw, r, gateway.WrapMessage(list))
 	}))
 	defer ts.Close()
 
@@ -694,7 +692,7 @@ func TestLogsForwarder_DownloadFileName(t *testing.T) {
 			rec := httptest.NewRecorder()
 			req := httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/api/v1/applications/guestbook/logs?download=true&"+tt.query, http.NoBody)
 			recv := func() (proto.Message, error) {
-				return &LogEntry{Content: proto.String(""), Last: proto.Bool(true)}, nil
+				return gateway.WrapMessage(&LogEntry{Content: proto.String(""), Last: proto.Bool(true)}), nil
 			}
 			forward_ApplicationService_PodLogs_1(t.Context(), runtime.NewServeMux(), nil, rec, req, recv)
 			assert.Equal(t, `attachment;filename="`+tt.expected+`"`, rec.Header().Get("Content-Disposition"))

@@ -17,13 +17,11 @@ import (
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/util/validation"
 
+	"github.com/argoproj/argo-cd/v3/util/grpc/gateway"
 	"github.com/argoproj/argo-cd/v3/util/kube"
 
-	"github.com/argoproj/pkg/v2/grpc/http"
-	"github.com/grpc-ecosystem/grpc-gateway/runtime"
-
-	//nolint:staticcheck
-	"github.com/golang/protobuf/proto"
+	"github.com/grpc-ecosystem/grpc-gateway/v2/runtime"
+	"google.golang.org/protobuf/proto"
 
 	log "github.com/sirupsen/logrus"
 
@@ -351,7 +349,7 @@ func commonPrefixLen(a, b []string) int {
 }
 
 // parseFieldSelection parses the "fields" query parameter into a field map and exclude flag.
-// Keep the semantics in sync with newMarshaler in github.com/argoproj/pkg/v2/grpc/http
+// Keep the semantics in sync with newMarshaler in util/grpc/gateway
 // (used via UnaryForwarderWithFieldProcessor on the Accept: text/event-stream branch),
 // so both branches of the List endpoint filter identically.
 func parseFieldSelection(req *gohttp.Request) (fields map[string]any, exclude bool) {
@@ -412,7 +410,7 @@ func init() {
 					_, _ = w.Write([]byte(err.Error()))
 					return
 				}
-				if logEntry, ok := msg.(*LogEntry); ok {
+				if logEntry, ok := gateway.UnwrapMessage(msg).(*LogEntry); ok {
 					if logEntry.GetLast() {
 						return
 					}
@@ -422,13 +420,13 @@ func init() {
 				}
 			}
 		} else {
-			http.StreamForwarder(ctx, mux, marshaler, w, req, recv, opts...)
+			gateway.StreamForwarder(ctx, mux, marshaler, w, req, recv, opts...)
 		}
 	}
 	forward_ApplicationService_PodLogs_0 = logsForwarder
 	forward_ApplicationService_PodLogs_1 = logsForwarder
-	forward_ApplicationService_WatchResourceTree_0 = http.StreamForwarder
-	forward_ApplicationService_Watch_0 = http.NewStreamForwarder(func(message proto.Message) (string, error) {
+	forward_ApplicationService_WatchResourceTree_0 = gateway.StreamForwarder
+	forward_ApplicationService_Watch_0 = gateway.NewStreamForwarder(func(message any) (string, error) {
 		event, ok := message.(*v1alpha1.ApplicationWatchEvent)
 		if !ok {
 			return "", errors.New("unexpected message type")
@@ -436,19 +434,19 @@ func init() {
 		return event.Application.Name, nil
 	})
 	forward_ApplicationService_List_0 = func(ctx context.Context, mux *runtime.ServeMux, marshaler runtime.Marshaler, w gohttp.ResponseWriter, req *gohttp.Request, resp proto.Message, opts ...func(context.Context, gohttp.ResponseWriter, proto.Message) error) {
-		appList, ok := resp.(*v1alpha1.ApplicationList)
+		appList, ok := gateway.UnwrapMessage(resp).(*v1alpha1.ApplicationList)
 		if !ok {
-			runtime.ForwardResponseMessage(ctx, mux, marshaler, w, req, resp, opts...)
+			gateway.ForwardResponseMessage(ctx, mux, marshaler, w, req, resp, opts...)
 			return
 		}
 
 		if req.Header.Get("Accept") == "text/event-stream" {
 			// Use old non-streaming processor
-			http.UnaryForwarderWithFieldProcessor(processApplicationListField)(ctx, mux, marshaler, w, req, resp, opts...)
+			gateway.UnaryForwarderWithFieldProcessor(processApplicationListField)(ctx, mux, marshaler, w, req, resp, opts...)
 			return
 		}
 
-		// Replicate grpc-gateway ForwardResponseMessage header handling.
+		// Replicate gateway.ForwardResponseMessage header handling.
 		md, hasMD := runtime.ServerMetadataFromContext(ctx)
 		if hasMD {
 			for k, vs := range md.HeaderMD {
@@ -493,5 +491,5 @@ func init() {
 			}
 		}
 	}
-	forward_ApplicationService_ManagedResources_0 = http.UnaryForwarder
+	forward_ApplicationService_ManagedResources_0 = gateway.UnaryForwarder
 }

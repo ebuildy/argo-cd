@@ -19,8 +19,8 @@ mkdir -p "${DIST}"
 
 go build -C "${SRCROOT}" -mod=mod -o "${DIST}/" \
     github.com/gogo/protobuf/protoc-gen-gogofast \
-    github.com/grpc-ecosystem/grpc-gateway/protoc-gen-grpc-gateway \
-    github.com/grpc-ecosystem/grpc-gateway/protoc-gen-swagger \
+    github.com/grpc-ecosystem/grpc-gateway/v2/protoc-gen-grpc-gateway \
+    github.com/grpc-ecosystem/grpc-gateway/v2/protoc-gen-openapiv2 \
     golang.org/x/tools/cmd/goimports \
     k8s.io/code-generator/cmd/applyconfiguration-gen \
     k8s.io/code-generator/cmd/client-gen \

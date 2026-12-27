@@ -53,6 +53,7 @@ import (
 	"github.com/argoproj/argo-cd/v3/util/assets"
 	"github.com/argoproj/argo-cd/v3/util/cache"
 	appstatecache "github.com/argoproj/argo-cd/v3/util/cache/appstate"
+	"github.com/argoproj/argo-cd/v3/util/grpc/gateway"
 	"github.com/argoproj/argo-cd/v3/util/oidc"
 	"github.com/argoproj/argo-cd/v3/util/rbac"
 	settings_util "github.com/argoproj/argo-cd/v3/util/settings"
@@ -1370,9 +1371,9 @@ func TestTranslateGrpcCookieHeader(t *testing.T) {
 
 	t.Run("TokenIsNotEmpty", func(t *testing.T) {
 		recorder := httptest.NewRecorder()
-		err := argocd.translateGrpcCookieHeader(t.Context(), recorder, &session.SessionResponse{
+		err := argocd.translateGrpcCookieHeader(t.Context(), recorder, gateway.WrapMessage(&session.SessionResponse{
 			Token: "xyz",
-		})
+		}))
 		require.NoError(t, err)
 		assert.Equal(t, "argocd.token=xyz; path=/; SameSite=lax; httpOnly; Secure", recorder.Result().Header.Get("Set-Cookie"))
 		assert.Len(t, recorder.Result().Cookies(), 1)
@@ -1380,9 +1381,9 @@ func TestTranslateGrpcCookieHeader(t *testing.T) {
 
 	t.Run("TokenIsLongerThan4093", func(t *testing.T) {
 		recorder := httptest.NewRecorder()
-		err := argocd.translateGrpcCookieHeader(t.Context(), recorder, &session.SessionResponse{
+		err := argocd.translateGrpcCookieHeader(t.Context(), recorder, gateway.WrapMessage(&session.SessionResponse{
 			Token: "abc.xyz." + strings.Repeat("x", 4093),
-		})
+		}))
 		require.NoError(t, err)
 		assert.Regexp(t, "argocd.token=.*; path=/; SameSite=lax; httpOnly; Secure", recorder.Result().Header.Get("Set-Cookie"))
 		assert.Len(t, recorder.Result().Cookies(), 2)
@@ -1390,9 +1391,9 @@ func TestTranslateGrpcCookieHeader(t *testing.T) {
 
 	t.Run("TokenIsEmpty", func(t *testing.T) {
 		recorder := httptest.NewRecorder()
-		err := argocd.translateGrpcCookieHeader(t.Context(), recorder, &session.SessionResponse{
+		err := argocd.translateGrpcCookieHeader(t.Context(), recorder, gateway.WrapMessage(&session.SessionResponse{
 			Token: "",
-		})
+		}))
 		require.NoError(t, err)
 		assert.Empty(t, recorder.Result().Header.Get("Set-Cookie"))
 	})

@@ -100,9 +100,8 @@ GOFLAGS="${GOFLAGS:-} -mod=mod -modfile=${PROTOGEN_MODFILE}" go-to-protobuf \
 GOPROTOBINARY=gogofast
 
 # Generate server/<service>/(<service>.pb.go|<service>.pb.gw.go)
-MOD_ROOT=$(go env GOMODCACHE)
-grpc_gateway_version=$(go list -mod=mod -m github.com/grpc-ecosystem/grpc-gateway | awk '{print $NF}' | head -1)
-GOOGLE_PROTO_API_PATH=${MOD_ROOT}/github.com/grpc-ecosystem/grpc-gateway@${grpc_gateway_version}/third_party/googleapis
+# grpc-gateway does not ship the google.api annotations it reads, so they are kept in this repository.
+GOOGLE_PROTO_API_PATH=${PROJECT_ROOT}/hack/proto
 GOGO_PROTOBUF_PATH=${GEN_SRC}/github.com/gogo/protobuf
 PROTO_FILES=$(find "$PROJECT_ROOT" \( -name "*.proto" -and -path '*/server/*' -or -path '*/reposerver/*' -and -name "*.proto" -or -path '*/cmpserver/*' -and -name "*.proto" -or -path '*/commitserver/*' -and -name "*.proto" -or -path '*/util/askpass/*' -and -name "*.proto" \) | sort)
 for i in ${PROTO_FILES}; do
@@ -113,10 +112,34 @@ for i in ${PROTO_FILES}; do
         -I"${GOOGLE_PROTO_API_PATH}" \
         -I"${GOGO_PROTOBUF_PATH}" \
         --${GOPROTOBINARY}_out=plugins=grpc:"${GEN_SRC}" \
-        --grpc-gateway_out=logtostderr=true:"${GEN_SRC}" \
-        --swagger_out=logtostderr=true:. \
+        --grpc-gateway_out="${GEN_SRC}" \
+        --openapiv2_out=json_names_for_fields=false,disable_default_errors=true:. \
         "$i"
 done
+
+# The generated gateway code expects messages that support protobuf reflection, which gogo/protobuf messages do
+# not. Route it through util/grpc/gateway instead.
+# The generator also creates the parents of the application.metadata.name path parameter, using fields which the
+# Kubernetes types do not have. Remove that.
+find "${PROJECT_ROOT}/pkg/apiclient" -name '*.pb.gw.go' | while read -r f; do
+    sed -i.bak \
+        -e 's/return msg, metadata, err$/return gateway.WrapMessage(msg), metadata, err/' \
+        -e 's/{ return resp\.Recv() }/{ return gateway.WrapRecv(resp.Recv()) }/' \
+        -e 's/runtime\.PopulateQueryParameters(/gateway.PopulateQueryParameters(/' \
+        -e 's/runtime\.PopulateFieldFromPath(/gateway.PopulateFieldFromPath(/' \
+        -e 's/= runtime\.ForwardResponseMessage$/= gateway.ForwardResponseMessage/' \
+        -e 's/= runtime\.ForwardResponseStream$/= gateway.ForwardResponseStream/' \
+        -e 's#^\([[:space:]]*\)"github.com/grpc-ecosystem/grpc-gateway/v2/runtime"$#\1"github.com/argoproj/argo-cd/v3/util/grpc/gateway"\
+&#' \
+        -e '/^\tif protoReq\.Application == nil {$/,/^\t}$/d' \
+        -e '/^\tif protoReq\.GetApplication()\.Metadata == nil {$/,/^\t}$/d' \
+        "$f"
+    rm "$f.bak"
+done
+if grep -rnE 'runtime\.(ForwardResponse|Populate)|return msg, metadata, err$|return resp\.Recv\(\)' "${PROJECT_ROOT}/pkg/apiclient" --include='*.pb.gw.go'; then
+    echo "The gateway code above must use util/grpc/gateway, but was not rewritten" >&2
+    exit 1
+fi
 
 # This file is generated but should not be checked in.
 rm util/askpass/askpass.swagger.json
@@ -154,6 +177,15 @@ EOF
       # Output for int64 is incorrect, because it is based on proto definitions, where int64 is a string. In our JSON API, we expect int64 to be an integer. https://github.com/grpc-ecosystem/grpc-gateway/issues/219
       (.definitions[]?.properties[]? | select(.type == "string" and .format == "int64")) |= (.type = "integer")
     ' "${COMBINED_SWAGGER}" |
+        # Describe the error format of util/grpc/gateway, which differs from the grpc-gateway default.
+        jq '.definitions.protobufAny = {"type": "object", "properties": {"type_url": {"type": "string"}, "value": {"type": "string", "format": "byte"}}} |
+      {"type": "string"} as $string | {"type": "integer", "format": "int32"} as $int |
+      {"type": "array", "items": {"$ref": "#/definitions/protobufAny"}} as $details |
+      .definitions.runtimeError = {"type": "object", "properties": {"code": $int, "details": $details, "error": $string, "message": $string}} |
+      .definitions.runtimeStreamError = {"type": "object", "properties": {"details": $details, "grpc_code": $int, "http_code": $int, "http_status": $string, "message": $string}} |
+      .paths[][].responses.default = {"description": "An unexpected error response.", "schema": {"$ref": "#/definitions/runtimeError"}} |
+      (.paths[][].responses["200"].schema | select(.properties.result?)).properties.error = {"$ref": "#/definitions/runtimeStreamError"}
+    ' |
         jq '.definitions.v1Time.type = "string" | .definitions.v1Time.format = "date-time" | del(.definitions.v1Time.properties)' |
         jq '.definitions.v1alpha1ResourceNode.allOf = [{"$ref": "#/definitions/v1alpha1ResourceRef"}] | del(.definitions.v1alpha1ResourceNode.properties.resourceRef) ' \
             >"${SWAGGER_OUT}"

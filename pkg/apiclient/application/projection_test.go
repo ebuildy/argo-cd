@@ -14,16 +14,16 @@ import (
 	"testing"
 	"time"
 
-	//nolint:staticcheck
-	"github.com/golang/protobuf/proto"
-	"github.com/grpc-ecosystem/grpc-gateway/runtime"
+	"github.com/grpc-ecosystem/grpc-gateway/v2/runtime"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+	"google.golang.org/protobuf/proto"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	k8sruntime "k8s.io/apimachinery/pkg/runtime"
 	"sigs.k8s.io/randfill"
 
 	"github.com/argoproj/argo-cd/v3/pkg/apis/application/v1alpha1"
+	"github.com/argoproj/argo-cd/v3/util/grpc/gateway"
 )
 
 // The field selections the UI sends, from ui/src/app/applications/components/applications-list
@@ -165,12 +165,12 @@ func encodeWatch(t *testing.T, apps []v1alpha1.Application, fieldsQuery string) 
 			return nil, io.EOF
 		}
 		i++
-		return &v1alpha1.ApplicationWatchEvent{Type: "ADDED", Application: apps[i-1]}, nil
+		return gateway.WrapMessage(&v1alpha1.ApplicationWatchEvent{Type: "ADDED", Application: apps[i-1]}), nil
 	}
 	req := httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/api/v1/stream/applications?fields="+url.QueryEscape(fieldsQuery), http.NoBody)
 	w := httptest.NewRecorder()
 	ctx := runtime.NewServerMetadataContext(context.Background(), runtime.ServerMetadata{})
-	forward_ApplicationService_Watch_0(ctx, runtime.NewServeMux(), &runtime.JSONPb{}, w, req, recv)
+	forward_ApplicationService_Watch_0(ctx, gateway.NewServeMux(), &runtime.JSONPb{}, w, req, recv)
 	require.Equal(t, 200, w.Code, w.Body.String())
 	require.Len(t, apps, i, "the forwarder stopped reading events early")
 	return w.Body.String()
